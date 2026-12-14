@@ -133,7 +133,7 @@ function checkAutoWhitelist(domain) {
   return false
 }
 
-const FAILURE_THRESHOLD = 2
+const FAILURE_THRESHOLD = 3
 let preBlockList = {}
 
 chrome.storage.local.get("preBlockList", data => {
@@ -169,20 +169,113 @@ function broadcastPreBlock() {
   })
 }
 
-function recordDomFailure(sourceHost, targetHost) {
-  if (!domFailures[sourceHost]) domFailures[sourceHost] = {}
-  if (!domFailures[sourceHost][targetHost]) domFailures[sourceHost][targetHost] = 0
-  domFailures[sourceHost][targetHost]++
-  chrome.storage.local.set({ domFailures })
-  if (domFailures[sourceHost][targetHost] >= FAILURE_THRESHOLD) {
-    if (!preBlockList[sourceHost]) preBlockList[sourceHost] = new Set()
-    if (!preBlockList[sourceHost].has(targetHost)) {
-      preBlockList[sourceHost].add(targetHost)
-      console.log(`[PB] Pre-block learned: ${sourceHost} → ${targetHost}`)
-      savePreBlockList()
-    }
-  }
+// ── Tự ghi nhớ: trang bị chặn nhiều lần → đưa vào danh sách chặn quảng cáo ──
+// Domain hay dùng thật, không bao giờ tự thêm (tránh chặn nhầm)
+const NEVER_AUTO_BLOCK = [
+  "youtu.be", "googleapis.com", "gstatic.com", "github.com", "githubusercontent.com",
+  "cloudflare.com", "jsdelivr.net", "microsoft.com", "live.com", "apple.com",
+  "paypal.com", "zalo.me", "claude.ai", "recaptcha.net", "hcaptcha.com"
+]
+
+const normHost = h => (h || "").toLowerCase().replace(/^www\./, "")
+const related = (a, b) => a === b || a.endsWith("." + b) || b.endsWith("." + a)
+
+// Xử lý lần lượt từng việc để 2 popup cùng lúc không ghi đè nhau
+let learnQueue = Promise.resolve()
+function enqueue(task) {
+  learnQueue = learnQueue.then(task).catch(e => console.warn("[PB] learn error:", e))
 }
+
+async function autoAddAdDomain(host) {
+  const domain = normHost(host)
+  if (!/^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(domain)) return
+
+  const data = await chrome.storage.sync.get(["whitelist", "adBlockDomains"])
+  const safe = [...DEFAULT_WHITELIST, ...NEVER_AUTO_BLOCK, ...(data.whitelist || [])]
+  if (safe.some(w => related(domain, w))) return
+
+  const list = data.adBlockDomains || []
+  if (list.some(d => domain === d || domain.endsWith("." + d))) return
+  list.push(domain)
+  await chrome.storage.sync.set({ adBlockDomains: list })
+
+  const { adAutoAddedDomains = [] } = await chrome.storage.local.get("adAutoAddedDomains")
+  if (!adAutoAddedDomains.includes(domain)) adAutoAddedDomains.push(domain)
+  await chrome.storage.local.set({ adAutoAddedDomains })
+
+  syncAdDomainRules()
+  chrome.runtime.sendMessage({ type: "AD_DOMAIN_AUTO_ADDED", domain }).catch(() => {})
+}
+
+function recordDomFailure(sourceHost, targetHost) {
+  enqueue(async () => {
+    // Đọc từ storage, vì service worker vừa thức dậy thì biến trong RAM còn rỗng
+    const d = await chrome.storage.local.get(["domFailures", "preBlockList"])
+    domFailures = d.domFailures || {}
+    if (!domFailures[sourceHost]) domFailures[sourceHost] = {}
+    const count = (domFailures[sourceHost][targetHost] || 0) + 1
+    domFailures[sourceHost][targetHost] = count
+    await chrome.storage.local.set({ domFailures })
+    if (count < FAILURE_THRESHOLD) return
+
+    const saved = d.preBlockList || {}
+    preBlockList = Object.fromEntries(
+      Object.entries(saved).map(([k, v]) => [k, new Set(v)])
+    )
+    if (!preBlockList[sourceHost]) preBlockList[sourceHost] = new Set()
+    preBlockList[sourceHost].add(targetHost)
+    savePreBlockList()
+    await autoAddAdDomain(targetHost)
+  })
+}
+
+// Nạp một lần các trang đã nhớ từ trước vào danh sách quảng cáo
+enqueue(async () => {
+  const d = await chrome.storage.local.get(["preBlockList", "preBlockMigrated"])
+  if (d.preBlockMigrated) return
+  for (const host of new Set(Object.values(d.preBlockList || {}).flat())) {
+    await autoAddAdDomain(host)
+  }
+  await chrome.storage.local.set({ preBlockMigrated: true })
+})
+
+// Xoá domain khỏi danh sách quảng cáo → quên luôn số lần đã đếm
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "sync" || !changes.adBlockDomains) return
+  const now = changes.adBlockDomains.newValue || []
+  const removed = (changes.adBlockDomains.oldValue || []).filter(x => !now.includes(x))
+  if (!removed.length) return
+  enqueue(async () => {
+    const d = await chrome.storage.local.get(["domFailures", "preBlockList", "adAutoAddedDomains"])
+    const failures = d.domFailures || {}
+    for (const targets of Object.values(failures)) {
+      for (const t of Object.keys(targets)) {
+        if (removed.includes(normHost(t))) delete targets[t]
+      }
+    }
+    const pre = Object.fromEntries(Object.entries(d.preBlockList || {}).map(
+      ([k, v]) => [k, v.filter(t => !removed.includes(normHost(t)))]
+    ))
+    domFailures = failures
+    preBlockList = Object.fromEntries(Object.entries(pre).map(([k, v]) => [k, new Set(v)]))
+    await chrome.storage.local.set({
+      domFailures: failures,
+      preBlockList: pre,
+      adAutoAddedDomains: (d.adAutoAddedDomains || []).filter(x => !removed.includes(x))
+    })
+    broadcastPreBlock()
+  })
+})
+
+// Nút "✅ Trắng" trong tab Quảng cáo
+chrome.runtime.onMessage.addListener(msg => {
+  if (msg.type !== "AD_AUTO_WHITELIST_ADD" || !msg.domain) return
+  enqueue(async () => {
+    const { whitelist: wl = [] } = await chrome.storage.sync.get("whitelist")
+    if (!wl.includes(msg.domain)) wl.push(msg.domain)
+    await chrome.storage.sync.set({ whitelist: wl })
+  })
+})
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "SITE_PAUSE_UPDATED") {
@@ -195,6 +288,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "POPUP_BLOCKED_BY_DOM") {
     incrementBlocked(msg.url)
+    // Popup bị injector.js chặn cũng được đếm để ghi nhớ
+    try {
+      const sourceHost = new URL(sender.tab.url).hostname
+      const target = new URL(msg.url, sender.url || sender.tab.url)
+      if (/^https?:$/.test(target.protocol) && !sameDomain(sourceHost, target.hostname)) {
+        recordDomFailure(sourceHost, target.hostname)
+      }
+    } catch (e) {}
   }
 })
 
