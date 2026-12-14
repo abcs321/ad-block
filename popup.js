@@ -467,64 +467,6 @@ document.getElementById("adDomainInput").addEventListener("keydown", e => {
 loadAdBlockSettings()
 
 
-// ── Nút tránh phát hiện ────────────────────────────────────────
-// Tắt ad blocker 1 giây để qua script kiểm tra của trang, sau đó bật lại
-const stealthBtn       = document.getElementById("stealthBtn")
-const stealthBtnText   = document.getElementById("stealthBtnText")
-const stealthBtnIcon   = document.getElementById("stealthBtnIcon")
-const stealthNote      = document.getElementById("stealthNote")
-const stealthDone      = document.getElementById("stealthDone")
-const stealthCountdown = document.getElementById("stealthCountdown")
-
-const STEALTH_MS = 1000   // tổng thời gian tắt (ms)
-
-stealthBtn.addEventListener("click", () => {
-  if (stealthBtn.disabled) return
-
-  chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-    const tabId = tabs[0]?.id
-    if (!tabId) return
-
-    // UI: bắt đầu countdown
-    stealthBtn.disabled          = true
-    stealthBtn.style.opacity     = "0.55"
-    stealthBtn.style.cursor      = "not-allowed"
-    stealthBtnIcon.textContent   = "⏳"
-    stealthBtnText.textContent   = "Đang tắt tạm thời…"
-    stealthNote.style.display    = "block"
-    stealthDone.style.display    = "none"
-
-    let remaining = STEALTH_MS / 1000
-    stealthCountdown.textContent = remaining.toFixed(1)
-    const tickInterval = setInterval(() => {
-      remaining -= 0.1
-      stealthCountdown.textContent = Math.max(0, remaining).toFixed(1)
-    }, 100)
-
-    // Gửi lệnh TẮT đến background + content script
-    chrome.runtime.sendMessage({ type: "AD_STEALTH_START" }).catch(() => {})
-    chrome.tabs.sendMessage(tabId, { type: "AD_STEALTH_START" }).catch(() => {})
-
-    // Sau STEALTH_MS: bật lại
-    setTimeout(() => {
-      clearInterval(tickInterval)
-      chrome.runtime.sendMessage({ type: "AD_STEALTH_END" }).catch(() => {})
-      chrome.tabs.sendMessage(tabId, { type: "AD_STEALTH_END" }).catch(() => {})
-
-      stealthNote.style.display    = "none"
-      stealthDone.style.display    = "block"
-      stealthBtnIcon.textContent   = "👻"
-      stealthBtnText.textContent   = "Tránh phát hiện"
-      stealthBtn.disabled          = false
-      stealthBtn.style.opacity     = "1"
-      stealthBtn.style.cursor      = "pointer"
-
-      setTimeout(() => { stealthDone.style.display = "none" }, 2500)
-    }, STEALTH_MS)
-  })
-})
-
-
 // ── Tắt chặn quảng cáo trên trang hiện tại ───────────────────
 const pauseBtn = document.getElementById("pauseSiteBtn")
 

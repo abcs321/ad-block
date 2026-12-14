@@ -182,7 +182,13 @@ body {
 .btn-remove:hover { color: #ef4444; }
 
 .add-row { display: flex; gap: 6px; margin: 6px 0; }
-.domain-list { max-height: 68px; overflow-y: auto; }
+.domain-list { max-height: 100px; overflow-y: auto; }
+#adDomainList { max-height: 180px; padding-right: 6px; }
+.domain-list::-webkit-scrollbar { width: 10px; }
+.domain-list::-webkit-scrollbar-track { background: #e5e7eb; border-radius: 5px; }
+.domain-list::-webkit-scrollbar-thumb { background: #2563eb; border-radius: 5px; }
+/* Ẩn ô thống kê ở 2 tab có danh sách để có thêm chỗ */
+body:has(#adblock.active) .stats, body:has(#lists.active) .stats { display: none; }
 .add-row input {
   flex: 1;
   padding: 6px 9px;
@@ -456,24 +462,6 @@ input:checked + .slider:before { transform: translateX(24px); }
       🛡 Chặn banner, iframe và request từ domain quảng cáo. Thêm domain tùy chỉnh ở ô phía trên.
     </div>
 
-    <!-- Nút tránh phát hiện -->
-    <button id="stealthBtn" style="
-      width:100%; padding:9px 12px; margin-bottom:12px;
-      border:1.5px solid #7c3aed; border-radius:8px;
-      background:#f5f3ff; color:#7c3aed;
-      font-size:12px; font-weight:700; cursor:pointer;
-      display:flex; align-items:center; justify-content:center; gap:7px;
-      transition:all 0.15s; position:relative; overflow:hidden;
-    ">
-      <span id="stealthBtnIcon">👻</span>
-      <span id="stealthBtnText">Tránh phát hiện</span>
-    </button>
-    <div id="stealthNote" class="auto-note" style="margin-bottom:10px;display:none;border-color:#7c3aed;background:#f5f3ff;color:#6d28d9;">
-      ⏳ Đang tắt tạm thời để qua kiểm tra... sẽ bật lại sau <b id="stealthCountdown">1.0</b>s
-    </div>
-    <div id="stealthDone" class="auto-note" style="margin-bottom:10px;display:none;border-color:#22c55e;background:#f0fdf4;color:#15803d;">
-      ✅ Đã bật lại — tiếp tục chặn bình thường
-    </div>
 
     
   </div>
