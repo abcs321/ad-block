@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Popup Blocker</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: sans-serif;
+  width: 420px;
+  background: #f5f6fa;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: white;
+  border-radius: 10px;
+  margin: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+.title { display: flex; gap: 10px; align-items: center; }
+.icon { font-size: 26px; }
+.title h2 { font-size: 15px; margin-bottom: 2px; }
+#status { font-size: 11px; color: #666; }
+
+/* ── Quick toggle: about:blank / redirect ── */
+.quick-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  background: white;
+  border-radius: 10px;
+  margin: 0 10px 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+.quick-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.quick-title { font-size: 12px; font-weight: 700; color: #333; }
+#blankStatus { font-size: 10px; color: #16a34a; }
+#blankStatus.off { color: #aaa; }
+
+/* ── Stats ── */
+.stats { display: flex; gap: 10px; padding: 0 10px 10px; }
+.card {
+  flex: 1;
+  background: white;
+  padding: 11px 13px;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+.cardTitle { font-size: 10px; color: #888; }
+.cardNumber { font-size: 22px; font-weight: bold; margin: 3px 0 2px; }
+.cardSub { font-size: 10px; color: #bbb; }
+
+/* ── Tabs ── */
+.tabs {
+  display: flex;
+  margin: 0 10px;
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+}
+.tab {
+  flex: 1;
+  padding: 9px 4px;
+  border: none;
+  background: #eaecef;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.15s;
+}
+.tab.active {
+  background: white;
+  border-bottom: 2px solid #2563eb;
+  font-weight: 600;
+  color: #2563eb;
+}
+
+/* ── Content ── */
+.content {
+  background: white;
+  margin: 0 10px 10px;
+  padding: 14px;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  min-height: 160px;
+}
+.tabContent { display: none; }
+.tabContent.active { display: block; }
+.tabContent h3 { font-size: 12px; margin-bottom: 10px; color: #444; font-weight: 700; }
+
+/* ── Blocked list ── */
+#blockedList { list-style: none; }
+#blockedList li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fafafa;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border-left: 3px solid #ff2a55;
+  min-width: 0;
+}
+.blocked-domain {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blocked-full {
+  font-size: 10px;
+  color: #aaa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.blocked-time {
+  font-size: 10px;
+  color: #2563eb;
+  margin-top: 1px;
+}
+.blocked-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.blocked-actions { display: flex; gap: 3px; flex-shrink: 0; }
+
+.btn-list {
+  background: #f0f0f0;
+  border: 1.5px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  width: 28px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.btn-list:hover { opacity: 1; background: #e0e0e0; }
+.btn-list.white.active { background: #dcfce7; border-color: #22c55e; opacity: 1; }
+.btn-list.black.active { background: #fee2e2; border-color: #ef4444; opacity: 1; }
+.btn-list.visit { opacity: 0.6; }
+.btn-list.visit:hover { opacity: 1; background: #e0f0ff; border-color: #2563eb; }
+
+/* ── Domain list (whitelist/blacklist) ── */
+.domain-list { list-style: none; margin-bottom: 8px; }
+.domain-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fafafa;
+  margin-bottom: 5px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.domain-list.white li { border-left: 3px solid #22c55e; }
+.domain-list.black li { border-left: 3px solid #ef4444; }
+.domain-list li span { word-break: break-all; flex: 1; }
+
+.btn-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #ccc;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 0 0 6px;
+  flex-shrink: 0;
+}
+.btn-remove:hover { color: #ef4444; }
+
+.add-row { display: flex; gap: 6px; margin: 6px 0; }
+.domain-list { max-height: 68px; overflow-y: auto; }
+.add-row input {
+  flex: 1;
+  padding: 6px 9px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 12px;
+  outline: none;
+}
+.add-row input:focus { border-color: #2563eb; }
+
+.btn-add {
+  padding: 6px 11px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn-add.white { background: #22c55e; color: white; }
+.btn-add.black { background: #ef4444; color: white; }
+.btn-add.blue  { background: #2563eb; color: white; }
+
+.section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin: 12px 0 5px;
+  color: #999;
+}
+
+.auto-note {
+  font-size: 10px;
+  color: #888;
+  margin-top: 6px;
+  padding: 5px 7px;
+  background: #f0f7ff;
+  border-radius: 5px;
+  border-left: 3px solid #2563eb;
+  line-height: 1.4;
+}
+
+.empty-note {
+  font-size: 12px; color: #ccc; font-style: italic;
+  border: none !important; background: none !important;
+}
+
+/* ── Protected sites ── */
+#siteList { list-style: none; }
+#siteList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fafafa;
+  margin-bottom: 5px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  border-left: 3px solid #2563eb;
+}
+
+/* ── Switch ── */
+.switch { position: relative; display: inline-block; width: 48px; height: 24px; flex-shrink: 0; }
+.switch input { display: none; }
+.slider {
+  position: absolute; cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: #ccc; border-radius: 24px; transition: 0.2s;
+}
+.slider:before {
+  position: absolute; content: "";
+  height: 18px; width: 18px;
+  left: 3px; bottom: 3px;
+  background: white; border-radius: 50%; transition: 0.2s;
+}
+input:checked + .slider { background: #2563eb; }
+input:checked + .slider:before { transform: translateX(24px); }
+
+/* ── Icon picker ── */
+.icon-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+.icon-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #999;
+  margin-bottom: 8px;
+}
+.icon-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.icon-preview {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 2px dashed #ddd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  background: #fafafa;
+  flex-shrink: 0;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.icon-preview:hover { border-color: #2563eb; }
+.icon-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.icon-pick-btn {
+  flex: 1;
+  padding: 7px 10px;
+  background: #f5f5f5;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #555;
+  text-align: center;
+  transition: background 0.15s;
+}
+.icon-pick-btn:hover { background: #eee; }
+.icon-reset-btn {
+  padding: 7px 10px;
+  background: none;
+  border: 1px solid #eee;
+  border-radius: 7px;
+  font-size: 11px;
+  cursor: pointer;
+  color: #aaa;
+  white-space: nowrap;
+}
+.icon-reset-btn:hover { color: #ef4444; border-color: #ef4444; }
+.icon-hint {
+  font-size: 10px;
+  color: #bbb;
+  margin-top: 5px;
+}
+#iconFileInput { display: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title">
+    <div class="icon" id="headerIcon">🛡</div>
+    <div>
+      <h2>Popup Blocker</h2>
+      <span id="status">Bảo vệ đang hoạt động</span>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <button id="pauseSiteBtn" title="Tắt chặn quảng cáo trên trang này" style="
+      background:#f5f5f5;border:1.5px solid #ddd;border-radius:7px;
+      padding:5px 9px;font-size:11px;cursor:pointer;color:#666;
+      white-space:nowrap;transition:all 0.15s;font-weight:600;
+    ">⏸ Trang này</button>
+    <label class="switch">
+      <input type="checkbox" id="toggleProtection" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+</div>
+
+<div class="quick-row">
+  <div class="quick-info">
+    <span class="quick-title">🚫 Chặn about:blank &amp; chuyển hướng</span>
+    <span id="blankStatus">Đang bật</span>
+  </div>
+  <label class="switch">
+    <input type="checkbox" id="blankToggle" checked>
+    <span class="slider"></span>
+  </label>
+</div>
+
+<div class="stats">
+  <div class="card">
+    <div class="cardTitle">Hôm nay</div>
+    <div class="cardNumber" id="todayCount">0</div>
+    <div class="cardSub">Popup đã chặn</div>
+  </div>
+  <div class="card">
+    <div class="cardTitle">7 ngày qua</div>
+    <div class="cardNumber" id="weekCount">0</div>
+    <div class="cardSub">Popup đã chặn</div>
+  </div>
+  <div class="card">
+    <div class="cardTitle">Tổng cộng</div>
+    <div class="cardNumber" id="totalCount">0</div>
+    <div class="cardSub">Popup đã chặn</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="blocked">Đã chặn</button>
+  <button class="tab" data-tab="lists">Danh sách</button>
+  <button class="tab" data-tab="adblock">Quảng cáo</button>
+  <button class="tab" data-tab="sites">Cài đặt</button>
+</div>
+
+<div class="content">
+
+  <!-- Tab: Blocked -->
+  <div id="blocked" class="tabContent active">
+    <h3>Popup đã chặn gần đây</h3>
+    <ul id="blockedList"></ul>
+  </div>
+
+  <!-- Tab: Whitelist / Blacklist -->
+  <div id="lists" class="tabContent">
+    <div class="section-label">✅ Danh sách trắng — Cho phép popup</div>
+    <div class="add-row">
+      <input type="text" id="whiteInput" placeholder="vd: example.com">
+      <button class="btn-add white" id="addWhite">+ Thêm</button>
+    </div>
+    <ul class="domain-list white" id="whiteList"></ul>
+
+    <div class="section-label" style="margin-top:14px;">🚫 Danh sách đen — Luôn chặn</div>
+    <div class="add-row">
+      <input type="text" id="blackInput" placeholder="vd: ads.example.com">
+      <button class="btn-add black" id="addBlack">+ Thêm</button>
+    </div>
+    <ul class="domain-list black" id="blackList"></ul>
+    <div class="auto-note">
+      💡 Trang tự động được thêm vào danh sách trắng nếu popup xuất hiện ≥3 lần trong 1 giây do người dùng click.
+    </div>
+  </div>
+
+  <!-- Tab: Settings / Icon -->
+  <div id="sites" class="tabContent">
+
+    <!-- Icon picker -->
+    <div class="icon-section" style="margin-top:0; padding-top:0; border-top:none;">
+      <div class="icon-section-label">🎨 Icon cá nhân</div>
+      <div class="icon-picker-row">
+        <div class="icon-preview" id="iconPreview" title="Click để chọn ảnh">🛡</div>
+        <div style="flex:1; display:flex; flex-direction:column; gap:5px;">
+          <button class="icon-pick-btn" id="iconPickBtn">📁 Chọn ảnh từ máy tính</button>
+          <button class="icon-reset-btn" id="iconResetBtn">Đặt lại mặc định</button>
+        </div>
+      </div>
+      <div class="icon-hint">Hỗ trợ PNG, JPG, GIF, WebP • Tự động ép về 128×128px</div>
+    </div>
+    <input type="file" id="iconFileInput" accept="image/png,image/jpeg,image/gif,image/webp">
+  </div>
+
+  <!-- Tab: Ad Blocker -->
+  <div id="adblock" class="tabContent">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;">Chặn quảng cáo</h3>
+      <label class="switch" style="width:40px;height:20px;">
+        <input type="checkbox" id="adBlockToggle" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+    <button id="updateBtn" class="btn-add blue" style="width:100%;">🔄 Cập nhật chặn quảng cáo</button>
+    <div id="updateInfo" style="font-size:10px;color:#888;margin:4px 0 8px;"></div>
+    <div class="section-label">Domain chặn tùy chỉnh</div>
+    <div class="add-row">
+      <input type="text" id="adDomainInput" placeholder="vd: ads.example.com">
+      <button class="btn-add black" id="addAdDomain">+ Thêm</button>
+    </div>
+    <ul class="domain-list black" id="adDomainList"></ul>
+    <div class="auto-note" style="margin-bottom:10px;">
+      🛡 Chặn banner, iframe và request từ domain quảng cáo. Thêm domain tùy chỉnh ở ô phía trên.
+    </div>
+
+    <!-- Nút tránh phát hiện -->
+    <button id="stealthBtn" style="
+      width:100%; padding:9px 12px; margin-bottom:12px;
+      border:1.5px solid #7c3aed; border-radius:8px;
+      background:#f5f3ff; color:#7c3aed;
+      font-size:12px; font-weight:700; cursor:pointer;
+      display:flex; align-items:center; justify-content:center; gap:7px;
+      transition:all 0.15s; position:relative; overflow:hidden;
+    ">
+      <span id="stealthBtnIcon">👻</span>
+      <span id="stealthBtnText">Tránh phát hiện</span>
+    </button>
+    <div id="stealthNote" class="auto-note" style="margin-bottom:10px;display:none;border-color:#7c3aed;background:#f5f3ff;color:#6d28d9;">
+      ⏳ Đang tắt tạm thời để qua kiểm tra... sẽ bật lại sau <b id="stealthCountdown">1.0</b>s
+    </div>
+    <div id="stealthDone" class="auto-note" style="margin-bottom:10px;display:none;border-color:#22c55e;background:#f0fdf4;color:#15803d;">
+      ✅ Đã bật lại — tiếp tục chặn bình thường
+    </div>
+
+    
+  </div>
+</div>
+
+<script src="popup.js"></script>
+<script src="update.js"></script>
+<script src="gifblock-popup.js"></script>
+</body>
+</html>

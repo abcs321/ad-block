@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "ad block",
+  "version": "1.0",
+  "description": "ad block",
+
+  "permissions": [
+    "tabs",
+    "storage",
+    "scripting",
+    "webNavigation",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
+  ],
+
+  "host_permissions": [
+    "<all_urls>"
+  ],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ad_rules",
+        "enabled": true,
+        "path": "ad_rules.json"
+      }
+    ]
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["injector.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["cosmetic.js"],
+      "css": ["cosmetic.css"],
+      "match_origin_as_fallback": true,
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    }
+  ],
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "lol.png",
+      "48": "lol.png",
+      "128": "lol.png"
+    }
+  },
+
+  "icons": {
+    "16": "lol.png",
+    "48": "lol.png",
+    "128": "lol.png"
+  }
+}

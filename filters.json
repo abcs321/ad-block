@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "domains": ["procmarbled.rest"],
+  "selectors": [
+    "iframe[srcdoc*=\"$G$:\"]",
+    ".mask[data-onopen]",
+    ".creative:has([data-onopen])"
+  ]
+}
