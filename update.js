@@ -18,7 +18,7 @@ const UPDATE_URL = "https://raw.githubusercontent.com/abcs321/ad-block/refs/head
     btn.disabled = true
     info.textContent = "Đang tải..."
     try {
-      const res = await fetch(UPDATE_URL, { cache: "no-store" })
+      const res = await fetch(UPDATE_URL + "?t=" + Date.now(), { cache: "no-store" })
       if (!res.ok) throw new Error("HTTP " + res.status)
       const j = await res.json()
       if (!Array.isArray(j.domains) || !Array.isArray(j.selectors)) throw new Error("sai định dạng")
@@ -49,7 +49,7 @@ const UPDATE_URL = "https://raw.githubusercontent.com/abcs321/ad-block/refs/head
       // Lấy bản trên GitHub làm gốc; mất mạng thì dùng bản đã cập nhật gần nhất
       let base
       try {
-        const res = await fetch(UPDATE_URL, { cache: "no-store" })
+        const res = await fetch(UPDATE_URL + "?t=" + Date.now(), { cache: "no-store" })
         if (!res.ok) throw new Error("HTTP " + res.status)
         base = await res.json()
       } catch (e) {
