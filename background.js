@@ -1,12 +1,15 @@
+importScripts("filters-load.js")
 let enabled = true   // mặc định bật, không cần cấu hình trang
 let blankBlockEnabled = true   // công tắc nhanh: chặn tab about:blank
 let pausedSites = new Set()  // host đang bị pause tạm thời
 
 // Load pausedSites khi khởi động
-chrome.storage.local.get("adPausedSites", d => {
+// Service worker vừa thức dậy thì cài đặt chưa nạp xong → phải chờ `ready` rồi mới quyết định chặn
+const readyPaused = new Promise(res => chrome.storage.local.get("adPausedSites", d => {
   (d.adPausedSites || []).forEach(h => pausedSites.add(h))
   syncPauseRules()
-})
+  res()
+}))
 // Domain mặc định luôn được cho phép — không bị popup blocker chặn
 const DEFAULT_WHITELIST = [
   // Google
@@ -30,7 +33,7 @@ let blockedCount = 0
 let popupAttempts = {}
 let domFailures = {}
 
-chrome.storage.sync.get(
+const readySync = new Promise(res => chrome.storage.sync.get(
   ["enabled", "whitelist", "blacklist", "blockedCount", "blankBlockEnabled"],
   data => {
     enabled      = data.enabled !== false
@@ -43,8 +46,10 @@ chrome.storage.sync.get(
     updateBadge()
     // ── MỚI: sync lại ad rules sau khi load whitelist ──
     syncAdDomainRules()
+    res()
   }
-)
+))
+const ready = Promise.all([readyPaused, readySync])
 
 chrome.storage.local.get("domFailures", data => {
   domFailures = data.domFailures || {}
@@ -77,6 +82,10 @@ function updateBadge() {
 }
 
 function incrementBlocked(url) {
+  ready.then(() => incrementBlockedNow(url))
+}
+
+function incrementBlockedNow(url) {
   // Đảm bảo URL có protocol trước khi lưu
   if (url && url !== "about:blank" && !url.startsWith("http://") && !url.startsWith("https://")) {
     url = "https://" + url.replace(/^\/\//, "")
@@ -109,7 +118,11 @@ function isSitePaused(host) {
 }
 
 function isWhitelisted(domain) {
-  return whitelist.some(w => domain === w || domain.endsWith("." + w))
+  domain = (domain || "").replace(/^www\./, "")
+  return whitelist.some(w => {
+    w = w.replace(/^www\./, "")
+    return domain === w || domain.endsWith("." + w)
+  })
 }
 
 function isBlacklisted(domain) {
@@ -300,7 +313,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 })
 
 // BACKUP
-chrome.webNavigation.onCreatedNavigationTarget.addListener(details => {
+chrome.webNavigation.onCreatedNavigationTarget.addListener(async details => {
+  await ready
   if (!enabled) return
 
   chrome.tabs.get(details.sourceTabId, sourceTab => {
@@ -332,7 +346,8 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(details => {
       const targetHost = new URL(details.url).hostname
 
       if (sameDomain(sourceHost, targetHost)) return
-      if (isWhitelisted(targetHost)) return
+      // Trang đích HOẶC trang đang mở nằm trong danh sách trắng → không chặn
+      if (isWhitelisted(targetHost) || isWhitelisted(sourceHost)) return
       // Trang nguồn đang bị pause → không chặn gì cả (trừ khi nằm trong blacklist)
       if (isSitePaused(sourceHost) && !sourceBlacklisted) return
       if (isFromSearch) return
@@ -466,3 +481,10 @@ chrome.runtime.onMessage.addListener((msg) => {
 chrome.runtime.onMessage.addListener(msg => {
   if (msg.type === "OPEN_LINK" && /^https?:/.test(msg.url)) chrome.tabs.create({ url: msg.url })
 })
+
+// Nạp filters.json khi cài / Reload extension và khi mở Chrome
+function reloadFilters() {
+  loadLocalFilters().then(syncAdDomainRules).catch(e => console.warn("[PB] filters.json:", e))
+}
+chrome.runtime.onInstalled.addListener(reloadFilters)
+chrome.runtime.onStartup.addListener(reloadFilters)

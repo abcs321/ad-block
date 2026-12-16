@@ -33,7 +33,10 @@
   }
 
   function isWhitelisted(d) {
-    return config.whitelist.some(w => d === w || d.endsWith("." + w))
+    return config.whitelist.some(w => {
+      w = String(w).replace(/^www\./, "")
+      return d === w || d.endsWith("." + w)
+    })
   }
 
   // Domain tìm kiếm — không bao giờ chặn link từ các trang này
@@ -76,6 +79,7 @@
     if (!target) return false
     if (sameDomain(target, currentDomain())) return false
     if (isWhitelisted(target)) return false
+    if (isWhitelisted(currentDomain())) return false     // trang đang mở nằm trong danh sách trắng
     if (isCaptchaDomain(target)) return false          // ← CAPTCHA luôn được phép
     // Đang ở trang tìm kiếm → không chặn bất kỳ link nào
     if (isSearchEngine(currentDomain())) return false
@@ -90,6 +94,7 @@
   // about:blank: chặn trừ khi đang ở trang tìm kiếm / trang trong whitelist
   function shouldBlockBlank() {
     if (!config.active) return false
+    if (config.blankBlock === false) return false        // công tắc "Chặn about:blank" đang tắt
     const cur = currentDomain()
     return !isSearchEngine(cur) && !isWhitelisted(cur)
   }
